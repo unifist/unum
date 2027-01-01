@@ -1,0 +1,518 @@
+# Every app: its Terms and its Actions. Views come later.
+#
+# The flow:  term change > goal    > issue  > action  > workflow
+#            lexicon       library   ledger   library   lexicon
+#
+# Every name is lowercase. title is how it reads to people, and the comments and
+# open lists here use titles.
+# A line marked "# ?" is Claude's guess, not decided yet.
+#
+# parents:       required, set when the record is made. Part of what a term is, so lexicon has them
+# step_parents:  optional, can come later and change. Where it stands now, so library has them
+# step_children: the same link, written from the parent side
+#                any Term can link to any Term, whatever app it's in
+# create_only:   no update and no delete
+#
+# An action can start as just the term it sets, like {sets: scat}, and grow the rest later.
+# Grown, it has inputs and outputs. Each one has its own name, mapped to a term.
+#   many:        at least one, or any number with none
+#   none:        only goes with many. For one, the link decides: a parent is a must, a step parent isn't
+#   default:     what it gets if it's left out, as link: name
+#   does:        create, update or delete
+#   set:         link: name of the input or output it gets, or name.link to follow one
+#
+# The form asks for whatever a new record needs that set doesn't fill.
+# An entity nobody sets is whoever is doing it.   # ?
+#
+# Left out on purpose:
+#   fields               they come later, as attributes in lexicon
+#   parent ids           they come from parents
+#   default Actions      every Term gets them, unless it's create_only
+#   status               never stored, it comes from the pipes
+
+# Under everything. Not apps: they're where every record gets its id, its journal and its sync.
+sources:
+
+  unifist:
+    job: Local ids and the journal            # the relations-unifist library
+    terms:
+      sequence:
+        title: Sequence
+        description: A counter for ids, one per home, source and model
+      slug:
+        title: Slug
+        description: A slug that's taken
+      journal:
+        title: Journal
+        description: Every change to every record
+    actions:
+      new_id:
+        title: New Id
+        inputs:
+          term: {term: term}
+        outputs:
+          sequence: {term: sequence, does: update}          # moves current up, or starts it the first time
+      new_slug:
+        title: New Slug
+        inputs:
+          term: {term: term}
+        outputs:
+          slug: {term: slug, does: create}                  # adds -1, -2 and so on if it is taken
+      new_journal:
+        title: New Journal
+        inputs:
+          term: {term: term}
+        outputs:
+          journal: {term: journal, does: create}
+    open: []
+
+  unum:
+    job: Routing and syncing between Unums    # the relations-unum library
+    terms:
+      route:
+        title: Route
+        description: Who has the data that matches, in what role, and where to reach them
+        parents: [unum]                       # who has it
+      scribe:
+        title: Scribe
+        description: Where a write goes for the data that matches
+        step_parents: [unum]                  # whose data. blank means any
+      clash:
+        title: Clash
+        description: A change that should be in the journal but can't be yet
+    actions:
+      new_route:
+        title: New Route
+        inputs:
+          unum: {term: unum}
+        outputs:
+          route: {term: route, does: create, set: {unum: unum}}
+      delete_route:
+        title: Delete Route
+        inputs:
+          route: {term: route}
+        outputs:
+          route: {term: route, does: delete}
+      new_scribe:
+        title: New Scribe
+        inputs:
+          unum: {term: unum}
+        outputs:
+          scribe: {term: scribe, does: create, set: {unum: unum}}
+      delete_scribe:
+        title: Delete Scribe
+        inputs:
+          scribe: {term: scribe}
+        outputs:
+          scribe: {term: scribe, does: delete}
+      new_clash:
+        title: New Clash
+        inputs:
+          term: {term: term}
+        outputs:
+          clash: {term: clash, does: create}
+    open: []
+
+# area:
+#   foundation   the nature of the pieces
+#   coherence    how the pieces connect
+apps:
+
+  unifist-unum:
+    area: foundation
+    job: Who
+    terms:
+      unifist:
+        title: Unifist
+        description: A person
+      unum:
+        title: Unum
+        description: A group
+      unifist_unum:
+        title: UnifistUnum
+        description: Which Unifists are in which Unums
+        parents: [unifist, unum]
+      entity:
+        title: Entity
+        description: A Unifist or an Unum, so either one can be the parent of everything else
+        step_parents: [unifist, unum]
+    actions:
+      request_unum:
+        title: Request Unum
+        inputs:
+          unifist: {term: unifist}
+          unum: {term: unum}
+        outputs:
+          unifist_unum: {term: unifist_unum, does: create, set: {unifist: unifist, unum: unum}}
+      accept_unifist:
+        title: Accept Unifist
+        inputs:
+          unifist: {term: unifist}
+          unum: {term: unum}
+        outputs:
+          unifist_unum: {term: unifist_unum, does: update}
+      leave_unum:
+        title: Leave Unum
+        inputs:
+          unifist: {term: unifist}
+          unum: {term: unum}
+        outputs:
+          unifist_unum: {term: unifist_unum, does: delete}
+      reject_unifist:
+        title: Reject Unifist
+        inputs:
+          unifist: {term: unifist}
+          unum: {term: unum}
+        outputs:
+          unifist_unum: {term: unifist_unum, does: delete}
+    open:
+      - The cumulus code lets an Entity be a Bucket too, the Dec 15 notes don't
+
+  lexicon:
+    area: foundation
+    routes: terms
+    job: How every term and workflow evolves, so an app can use one and not care what stage it's at
+    terms:
+      term:
+        title: Term
+        description: A thing an App tracks
+        parents: [app]
+      attribute:
+        title: Attribute
+        description: One thing a term keeps track of
+        parents: [term]
+      workflow:
+        title: Workflow
+        description: The stages a term moves through, and the actions that move it
+        parents: [app]                        # ?
+    actions:
+      mature_term:                            # ? description, then list, then strict
+        title: Mature Term
+        inputs:
+          term: {term: term}
+        outputs:
+          term: {term: term, does: update}
+    open:
+      - This file is lexicon's data, so it could be the first thing loaded into it
+
+  library:
+    area: foundation
+    routes: state
+    job: The goals, the actions, and where terms stand right now
+    terms:
+      expectation:
+        title: Expectation
+        description: A goal, something that should be true
+        parents: [app]                        # ?
+        step_parents: [term]                  # ? the term it's about, once it's strict enough to check
+      action:
+        title: Action
+        description: A thing an App can do
+        parents: [app]
+      # the four below are from the June notes, nothing newer found
+      topic:
+        title: Topic
+        description: Not written yet
+      want:
+        title: Want
+        description: Not written yet
+      faction:
+        title: Faction
+        description: Not written yet
+      truth:
+        title: Truth
+        description: Not written yet
+    actions: {}
+    open:
+      - library has step parents, but no term for a link yet
+      - Do topic, want, faction and truth still belong, they're from June
+
+  ledger:
+    area: foundation
+    routes: history
+    job: Every interaction of terms, ever
+    terms:
+      app:
+        title: App
+        description: Ours, and it does things
+      origin:
+        title: Origin
+        description: A place outside that doesn't speak our language
+      fact:
+        title: Fact
+        description: Something that happened in an Origin
+        create_only: true
+        parents: [entity, origin]
+      act:
+        title: Act
+        description: Something an App does
+        create_only: true
+        parents: [entity, app]
+        step_parents: [fact, act]             # ? what it replies to, set when it's made
+      witness:
+        title: Witness
+        description: An Origin's access to an Entity
+        parents: [origin, entity]
+      herald:
+        title: Herald
+        description: An App's access to an Entity
+        parents: [app, entity]
+    actions:
+      record_fact:
+        title: Record Fact
+        inputs:
+          origin: {term: origin}
+          entity: {term: entity}
+        outputs:
+          fact: {term: fact, does: create, set: {origin: origin, entity: entity}}
+      create_act:
+        title: Create Act
+        inputs:
+          app: {term: app}
+          entity: {term: entity}
+        outputs:
+          act: {term: act, does: create, set: {app: app, entity: entity}}
+      reply_to_fact:
+        title: Reply to Fact
+        inputs:
+          app: {term: app}
+          replied: {term: fact}
+        outputs:
+          reply: {term: act, does: create, set: {app: app, entity: replied.entity, fact: replied}}
+      reply_to_act:                           # ?
+        title: Reply to Act
+        inputs:
+          app: {term: app}
+          replied: {term: act}
+        outputs:
+          reply: {term: act, does: create, set: {app: app, entity: replied.entity, act: replied}}
+      allow_witness:                          # ? name
+        title: Allow Witness
+        inputs:
+          origin: {term: origin}
+          entity: {term: entity}
+        outputs:
+          witness: {term: witness, does: create, set: {origin: origin, entity: entity}}
+      revoke_witness:                         # ? name
+        title: Revoke Witness
+        inputs:
+          witness: {term: witness}
+        outputs:
+          witness: {term: witness, does: delete}
+      allow_herald:                         # ? name
+        title: Allow Herald
+        inputs:
+          app: {term: app}
+          entity: {term: entity}
+        outputs:
+          herald: {term: herald, does: create, set: {app: app, entity: entity}}
+      revoke_herald:                        # ? name
+        title: Revoke Herald
+        inputs:
+          herald: {term: herald}
+        outputs:
+          herald: {term: herald, does: delete}
+    open:
+      - Does revoking delete the record, or keep it and mark it off
+      - Do Award, River and Twain stay
+
+  cumulus:
+    area: coherence
+    job: Exceptions
+    terms:
+      scat:
+        title: Scat
+        description: One raw problem, recorded as is
+        parents: [entity]
+        step_parents: [flush, bucket, fact, act, witness, herald] # the last four are what went wrong
+      flush:
+        title: Flush
+        description: Resolving one or more Scats, and the record it leaves
+        parents: [entity]
+        step_parents: [bucket]
+      bucket:
+        title: Bucket
+        description: A named group for one kind of recurring Flush
+        parents: [entity]
+    actions:
+      create_scat_in_bucket:
+        title: Create Scat in Bucket
+        inputs:
+          bucket: {term: bucket}
+        outputs:
+          scat: {term: scat, does: create, set: {bucket: bucket}}
+      flush_scats:
+        title: Flush Scats
+        inputs:
+          scats: {term: scat, many: true}
+        outputs:
+          flush: {term: flush, does: create}
+          scats: {term: scat, many: true, does: update, set: {flush: flush}}
+      flush_bucket:
+        title: Flush Bucket
+        inputs:
+          bucket: {term: bucket}
+          scats: {term: scat, many: true, default: {bucket: bucket}}   # every Scat in it, unless some are picked
+        outputs:
+          flush: {term: flush, does: create, set: {bucket: bucket}}
+          scats: {term: scat, many: true, does: update, set: {flush: flush}}
+      bucket_flushes:
+        title: Bucket Flushes
+        inputs:
+          flushes: {term: flush, many: true}
+        outputs:
+          bucket: {term: bucket, does: create}
+          flushes: {term: flush, many: true, does: update, set: {bucket: bucket}}
+      bucket_scats:                           # ? name
+        title: Bucket Scats
+        inputs:
+          scats: {term: scat, many: true}
+          bucket: {term: bucket}
+        outputs:
+          scats: {term: scat, many: true, does: update, set: {bucket: bucket}}
+    open:
+      - Can a Scat be in one Bucket while its Flush is in another
+
+  lightning:
+    area: coherence
+    job: Expectations and acceptions
+    terms:
+      bolt:
+        title: Bolt
+        description: The ongoing effort to meet an expectation
+        parents: [entity]
+        step_parents: [bolt, scat, expectation]   # ? expectation
+      rod:
+        title: Rod
+        description: Prepares a Strike
+        parents: [entity]
+        step_parents: [bolt]
+      strike:
+        title: Strike
+        description: An attempt at one or more Scats
+        parents: [entity]
+        step_parents: [bolt, rod]
+        step_children: [scat]                 # ? so one Strike can take many Scats
+    actions:
+      create_bolt:
+        title: Create Bolt
+        inputs: {}
+        outputs:
+          bolt: {term: bolt, does: create}
+          bucket: {term: bucket, does: create}              # gets the Bolt's name
+      bolt_sparks:                            # ? name
+        title: Bolt Sparks
+        inputs:
+          sparks: {term: scat, many: true}
+        outputs:
+          bolt: {term: bolt, does: create}
+          bucket: {term: bucket, does: create}              # gets the Bolt's name
+          sparks: {term: scat, many: true, does: update, set: {bucket: bucket}}
+      strike_rod:                             # ? name
+        title: Strike Rod
+        inputs:
+          rod: {term: rod}
+          scats: {term: scat, many: true, none: true}   # ? what the Rod selects
+        outputs:
+          strike: {term: strike, does: create, set: {rod: rod}}
+          scats: {term: scat, many: true, does: update, set: {strike: strike}}   # ?
+      finish_strike:
+        title: Finish Strike
+        inputs:
+          strike: {term: strike}
+        outputs:
+          flush: {term: flush, does: create}
+          scats: {term: scat, many: true, does: update, set: {flush: flush}}     # every Scat on the Strike
+    open:
+      - Strike needs a link to its Flush, or nothing says it's done
+      - Forecast is now Bolt, but the code still has Forecast
+
+  thunder:
+    area: coherence
+    job: Acceptations, and building apps
+    terms:
+      clap:
+        title: Clap
+        description: An app described in English, hardening into a real one
+        step_parents: [bolt, scat]
+      echo:
+        title: Echo
+        description: One piece of a Clap, like a story
+        parents: [clap]
+    actions:
+      clap_bolt:                              # ? name
+        title: Clap Bolt
+        inputs:
+          bolt: {term: bolt}
+        outputs:
+          clap: {term: clap, does: create, set: {bolt: bolt}}
+      mature_clap:                            # ? name
+        title: Mature Clap
+        inputs:
+          clap: {term: clap}
+        outputs:
+          clap: {term: clap, does: update}
+      publish_clap:                           # ? into ledger, lexicon and library
+        title: Publish Clap
+        inputs:
+          clap: {term: clap}
+        outputs:
+          app: {term: app, does: create}
+          terms: {term: term, many: true, does: create, set: {app: app}}
+          workflows: {term: workflow, many: true, does: create, set: {app: app}}
+          expectations: {term: expectation, many: true, does: create, set: {app: app}}
+          actions: {term: action, many: true, does: create, set: {app: app}}
+    open:
+      - Echo is a story in the October notes and a Term in the Dec 15 notes
+      - Roll was a Term in November. lexicon has Term now, so is Roll gone
+      - Pipe isn't here, since pipes come from the Actions
+
+  rain:
+    area: coherence
+    job: Affirmation and organization
+    terms:
+      storm:
+        title: Storm
+        description: A change to a group
+        parents: [entity]                     # ?
+      affirmation:
+        title: Affirmation
+        description: Someone committing to do something
+        parents: [entity]                     # ?
+        step_parents: [storm]                 # ?
+    actions:
+      found_unum:
+        title: Found Unum
+        inputs:
+          storm: {term: storm}
+        outputs:
+          unum: {term: unum, does: create}
+      liquidate_unum:
+        title: Liquidate Unum
+        inputs:
+          storm: {term: storm}
+          unum: {term: unum}
+        outputs:
+          unum: {term: unum, does: delete}                  # ? or does it stay, and just end
+      cohere_unums:
+        title: Cohere Unums
+        inputs:
+          storm: {term: storm}
+          unums: {term: unum, many: true}
+        outputs:
+          unum: {term: unum, does: create}
+      divide_unum:
+        title: Divide Unum
+        inputs:
+          storm: {term: storm}
+          unum: {term: unum}
+        outputs:
+          unums: {term: unum, many: true, does: create}
+      affirm:                                 # ? name
+        title: Affirm
+        inputs:
+          storm: {term: storm}                # ?
+        outputs:
+          affirmation: {term: affirmation, does: create, set: {storm: storm}}
+    open:
+      - What happens when an Affirmation is broken. A Scat, by the October notes
